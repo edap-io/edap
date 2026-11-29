@@ -147,7 +147,7 @@ public class JavaBuilder {
         String javaPackage = buildOps.getJavaPackage();
         String protoPackage = proto.getProtoPackage();
         if (!BASE_TYPES.contains(type.toLowerCase(Locale.ENGLISH))) {
-            if (!javaPackage.equals(protoPackage) && type.startsWith(protoPackage)) {
+            if (javaPackage != null && !javaPackage.equals(protoPackage) && type.startsWith(protoPackage)) {
                 type = javaPackage + type.substring(protoPackage.length());
             }
             return type;
@@ -795,7 +795,8 @@ public class JavaBuilder {
      * @param type proto 服务方法类型
      * @return {@code ProtoGrpc.MethodType} 的枚举常量名
      */
-    private static String grpcMethodType(Service.ServiceType type) {        if (type == null) {
+    private static String grpcMethodType(Service.ServiceType type) {
+        if (type == null) {
             return "UNARY";
         }
         switch (type) {
@@ -1060,6 +1061,13 @@ public class JavaBuilder {
 
         }
         buildMsgImps(msg, fields, imps, buildOps, proto, messageProtos);
+        List<Message> nestMsgs = msg.getMessages();
+        if (nestMsgs != null && !nestMsgs.isEmpty()) {
+            for (Message nestMsg : nestMsgs) {
+                List<Field> tmpFields = new ArrayList<>();
+                buildMsgImps(nestMsg, tmpFields, imps, buildOps, proto, messageProtos);
+            }
+        }
         addImport(imps, Proto.class.getPackage().getName() + ".Field.Type");
         addImport(imps, "java.io.Serializable");
         addImport(imps, ProtoMessage.class.getName());
