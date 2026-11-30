@@ -126,20 +126,22 @@ public class EmptyImplGenerator {
             String respSimpleName = simpleName(sm.getResponse());
             String reqSimpleName = simpleName(sm.getRequest());
             Comment comment = sm.getComment();
-            if (comment.getType() == Comment.CommentType.DOCUMENT) {
+            if (comment != null && comment.getType() == Comment.CommentType.DOCUMENT) {
                 cb.t(level).c("/**").ln();
                 for (String c : comment.getLines()) {
                     cb.t(level).c(" * ").c(c).ln();
                 }
-            } else if (comment.getType() == Comment.CommentType.MULTILINE) {
+            } else if (comment != null && comment.getType() == Comment.CommentType.MULTILINE) {
                 cb.t(level).c("/**").ln();
                 for (String c : comment.getLines()) {
                     cb.t(level).c(" * ").c(c).ln();
                 }
             } else {
                 cb.t(level).c("/**").ln();
-                for (String c : comment.getLines()) {
-                    cb.t(level).c(" * ").c(c).ln();
+                if (comment != null) {
+                    for (String c : comment.getLines()) {
+                        cb.t(level).c(" * ").c(c).ln();
+                    }
                 }
             }
             String[] params = new String[4];
