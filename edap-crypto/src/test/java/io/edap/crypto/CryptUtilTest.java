@@ -74,7 +74,7 @@ public class CryptUtilTest {
     @DisplayName("sha256(盐, 明文) 与迁移前一致")
     public void testSha256Salted() {
         assertEquals("965b73b43692abc0cbf8201cd29aa571e04d7606b9f6584c042277b22a19f9a1",
-                CryptUtil.sha256("salt", "plain"));
+                CryptUtil.sha256ToString("salt", "plain"));
     }
 
     @Test
