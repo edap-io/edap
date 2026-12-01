@@ -168,7 +168,15 @@ public class CryptUtil {
         return digest("SHA-256", plain, offset, len, null, 1);
     }
 
-    public static String sha256(String salt, String plain) {
+    public static byte[] sha256(String salt, String plain) {
+        try {
+            return digest("SHA-256", (salt + plain).getBytes(StandardCharsets.UTF_8), null, 1);
+        } catch (IllegalArgumentException e) {
+            return new byte[0];
+        }
+    }
+
+    public static String sha256ToString(String salt, String plain) {
         try {
             return hexStr(digest("SHA-256", (salt + plain).getBytes(StandardCharsets.UTF_8), null, 1));
         } catch (IllegalArgumentException e) {
