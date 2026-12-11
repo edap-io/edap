@@ -17,4 +17,62 @@
         <module>edap-http-server</module>
     </modules>
 
+    <!--
+      这三个 http 模块发的是 0.1.4-SNAPSHOT，但依赖的框架内核仍留在 0.1.3-SNAPSHOT。
+      根 pom 的 dependencyManagement 用的是 ${project.version}，插值时按<b>当前子模块</b>的
+      版本算 —— http 模块一升版本，edap-common / edap-nio-server / edap-json 等内核依赖
+      就跟着变成 0.1.4-SNAPSHOT，而内核并没有发这个版本。所以这里显式钉死。
+
+      ★ edap-http-core 是<b>兄弟模块</b>，必须跟着 http 家族一起升版本 ——
+        根 pom 把它钉在 ${edap.version}（0.1.3）上，而 chunked 请求体的解码器
+        （ChunkedBodyDecoder / BodyDecoder）就在 edap-http-core 里：
+        不显式钉住，edap-http-server:0.1.4 传递依赖就会拖进 edap-http-core:0.1.3，
+        拿到的是<b>半套</b>修复 —— server 侧会收 chunked 请求，core 侧却按老的贪心读法
+        把 chunk 结束块当成数据吞掉，请求永远等不齐 body，连接挂死。
+    -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-http-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-common</artifactId>
+                <version>${edap.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-nio-server</artifactId>
+                <version>${edap.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-json</artifactId>
+                <version>${edap.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-protobuf</artifactId>
+                <version>${edap.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-crypto</artifactId>
+                <version>${edap.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-log</artifactId>
+                <version>${edap.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-log-api</artifactId>
+                <version>${edap.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
 </project>

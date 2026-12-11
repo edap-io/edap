@@ -11,6 +11,7 @@ import org.objectweb.asm.*;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import static io.edap.util.AsmUtil.toLangName;
@@ -73,6 +74,7 @@ public class ProtoServiceUtils {
     private static final String MS_BEAN_ANN = MicroServiceBean.class.getName();
     private static final String BEAN_ANN    = Bean.class.getName();
     private static final String CONF_ANN    = Configuration.class.getName();
+    public static final byte[] CONTENT_TYPE_PROTOBUF = "protobuf".getBytes(StandardCharsets.UTF_8);
 
     /** descriptor 形式：{@code Lio/edap/microservice/annotation/Bean;} 风格，0 分配比对。 */
     private static final String PROTO_DESC   = Type.getDescriptor(ProtoService.class);

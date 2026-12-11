@@ -215,6 +215,10 @@ public class ValueHttpRequest implements HttpRequest {
         headers.clear();
         headersCI.clear();
         parameters.clear();
+        // ★ body 也要清：HTTP/1.1 路径下本对象是线程级单例（见 RangeHttpRequestDecoder 的
+        //   ThreadLocal），流水线上的下一个请求复用同一个对象。不清的话，上一个有 body 的
+        //   POST 之后紧跟一个无 body 的 GET，那个 GET 会读到上一个请求的 body。
+        body = null;
         // HttpResponse 在 HTTP/1.1 路径下是线程级单例（见 RangeHttpRequestDecoder 的 ThreadLocal），
         // 不重置的话上一个请求设置的状态码/响应头会漏进下一个响应。
         if (response != null) {

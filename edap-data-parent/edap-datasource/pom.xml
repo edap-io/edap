@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.edap</groupId>
         <artifactId>edap-data-parent</artifactId>
-        <version>${edap.version}</version>
+        <version>${edap.data.version}</version>
     </parent>
 
     <artifactId>edap-datasource</artifactId>

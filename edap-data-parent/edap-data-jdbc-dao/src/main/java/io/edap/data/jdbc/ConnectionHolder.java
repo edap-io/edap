@@ -58,11 +58,27 @@ public interface ConnectionHolder {
         return -1;
     }
 
+    /**
+     * 当前 holder 是否持有连接的「所有权」—— 即连接是 holder 自己从数据源取出来的，
+     * 用完可以由 holder 关掉。
+     *
+     * <p>返回 false：连接是外部显式塞进来的（{@code dao.setConnection(con)}），
+     * 生命周期归调用方，holder 与 session 都不许关它。</p>
+     */
+    default boolean isConnectionOwnedByHolder() {
+        return true;
+    }
+
     class SimpleConnectionHolder implements ConnectionHolder {
 
         private Connection currentCon;
 
         private DataSource ds;
+
+        /**
+         * 外部显式设置的连接（非 null 表示连接归调用方，holder 不负责关）。
+         */
+        private Connection explicitCon;
 
         @Override
         public DataSource getDataSource() {
@@ -76,6 +92,9 @@ public interface ConnectionHolder {
 
         @Override
         public Connection getConnection() throws SQLException {
+            if (explicitCon != null) {
+                return explicitCon;
+            }
             if ((currentCon == null || currentCon.isClosed()) && ds != null) {
                 currentCon = ds.getConnection();
             }
@@ -84,12 +103,23 @@ public interface ConnectionHolder {
 
         @Override
         public void setConnection(Connection con) {
+            this.explicitCon = con;
+        }
+
+        @Override
+        public boolean isConnectionOwnedByHolder() {
+            return explicitCon == null;
         }
 
         @Override
         public void releaseConnection() throws SQLException {
+            // 外部显式设置的连接归调用方，holder 不关
+            if (explicitCon != null) {
+                return;
+            }
             if (this.currentCon != null) {
                 this.currentCon.close();
+                this.currentCon = null;
             }
         }
     }

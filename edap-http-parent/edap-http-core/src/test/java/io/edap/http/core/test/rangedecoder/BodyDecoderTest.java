@@ -41,6 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class BodyDecoderTest {
@@ -209,6 +211,68 @@ public class BodyDecoderTest {
 
     // --------------------- helpers ---------------------
 
+    /**
+     * Transfer-Encoding: chunked 的请求体必须被正确解码。
+     *
+     * <p>改造前 contentLength &lt; 0 时 BodyDecoder 只把 Transfer-Encoding 读进一个
+     * 局部变量就结束了，从不 setFinished(true) ⇒ 请求永远不派发、连接永久挂死。</p>
+     */
+    @Test
+    public void testChunkedBodyDecoded() {
+        HttpNioSession session = newSession();
+        ValueHttpRequest req = newRequestWithoutContentLength();
+        req.putHeader("Transfer-Encoding", new io.edap.http.HeaderValue("chunked"));
+        FastBuf buf = new FastBuf(4096);
+        buf.write("5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+
+        BodyDecoder decoder = new BodyDecoder();
+        ParseResult<HttpRequest> result = newResult();
+        decoder.decode(req, buf, new HttpFastBufDataRange(), result, session);
+
+        assertTrue(result.isFinished(), "chunked body 收齐后请求必须完成");
+        HttpBody body = req.getBody();
+        assertNotNull(body);
+        assertEquals(11, body.length());
+        assertArrayEquals("hello world".getBytes(java.nio.charset.StandardCharsets.UTF_8), body.toByteArray());
+    }
+
+    /**
+     * 既没有 Content-Length 也没有 Transfer-Encoding ⇒ 按 RFC 9112 §6.3 请求体为空，
+     * 请求直接完成。改造前这里会永远不完成（连接挂死）。
+     */
+    @Test
+    public void testNoContentLengthNoChunkedIsEmptyBody() {
+        HttpNioSession session = newSession();
+        HttpRequest req = newRequestWithoutContentLength();
+        FastBuf buf = new FastBuf(4096);
+
+        BodyDecoder decoder = new BodyDecoder();
+        ParseResult<HttpRequest> result = newResult();
+        decoder.decode(req, buf, new HttpFastBufDataRange(), result, session);
+
+        assertTrue(result.isFinished(), "无 body 的请求必须直接完成");
+        assertNull(req.getBody());
+    }
+
+    /**
+     * 声明的 Content-Length 超过上限 ⇒ 标记超限，body 一个字节都不读。
+     */
+    @Test
+    public void testContentLengthOverLimitIsRejected() {
+        HttpNioSession session = newSession();
+        session.setMaxBodyBytes(16);
+        HttpRequest req = newRequest(1024);
+        FastBuf buf = new FastBuf(4096);
+
+        BodyDecoder decoder = new BodyDecoder();
+        ParseResult<HttpRequest> result = newResult();
+        decoder.decode(req, buf, new HttpFastBufDataRange(), result, session);
+
+        assertTrue(result.isFinished());
+        assertTrue(session.isBodyTooLarge());
+        assertNull(req.getBody(), "超限的 body 不应该被读进来");
+    }
+
     private static HttpNioSession newSession() {
         return new HttpNioSession() {
             @Override
@@ -238,6 +302,17 @@ public class BodyDecoderTest {
 
     private static ParseResult<HttpRequest> newResult() {
         return new ParseResult<>();
+    }
+
+    /**
+     * 构造一个没有 Content-Length 头的请求（chunked / 无 body 两种场景用）。
+     */
+    private static ValueHttpRequest newRequestWithoutContentLength() {
+        ValueHttpRequest req = new ValueHttpRequest();
+        MethodInfo mi = new MethodInfo();
+        mi.setMethod("POST");
+        req.methodInfo = mi;
+        return req;
     }
 
     /** 简单 OutputStream → WritableByteChannel 桥接，用于 transferTo 测试。 */

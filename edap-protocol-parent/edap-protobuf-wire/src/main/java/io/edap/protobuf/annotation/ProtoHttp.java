@@ -19,4 +19,10 @@ public @interface ProtoHttp {
      * @return
      */
     String handlerPath() default "";
+
+    /**
+     *
+     * @return
+     */
+    String contentType() default "";
 }

@@ -28,6 +28,14 @@
     <properties>
         <java.version>17</java.version>
         <edap.version>0.1.3-SNAPSHOT</edap.version>
+        <!--
+          数据访问家族（edap-data-parent 及其子模块）单独发版本。
+          内核（edap-common / edap-log-api / edap-asm-utils ...）仍在 ${edap.version}，
+          只有 data 家族随 dao 的行为变更升版本 —— 见 edap-data-parent/pom.xml 的
+          dependencyManagement：家族内部互相引用必须钉在 ${project.version}，
+          否则会拿到「半套」：dao 是新的、api 是旧的。
+        -->
+        <edap.data.version>0.1.4-SNAPSHOT</edap.data.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
@@ -89,195 +97,195 @@
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-telnet-common</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-telnet-server</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-asm-utils</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-common</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-nio-native</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-native</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-crypto</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-nio-common</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-nio-server</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-log-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-log</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-data-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.data.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-datasource</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.data.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-protobuf-wire</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-protobuf-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-protobuf</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-json-annotation</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-json</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
 
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-http-core</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-http-server</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-http-client</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
 
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-s3-core</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-s3-server</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-s3-disk</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-image</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-erpc-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-erpc-server</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-erpc-client</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-rpc-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-grpc-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-grpc-server</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-grpc-client</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-grpc-benchmark</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
 
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-mqtt-wire</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-mqtt-core</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-microservice-annotation</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-microservice-context</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-microservice-httpcontext</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
 
             <!-- 三方包版本管理 -->
@@ -361,7 +369,7 @@
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-data-jdbc-dao</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.data.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.lmax</groupId>
@@ -399,27 +407,27 @@
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-auth-jwt-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-auth-jwt</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-tx-api</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-tx</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.edap</groupId>
                 <artifactId>edap-raft</artifactId>
-                <version>${project.version}</version>
+                <version>${edap.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

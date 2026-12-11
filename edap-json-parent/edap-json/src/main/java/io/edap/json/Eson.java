@@ -332,6 +332,8 @@ public class Eson {
         StringJson5Reader reader = THREAD_STRING_JSON5READER.get();
         reader.reset();
         reader.setJsonData(json);
+        // JSON5 允许根对象之前有注释
+        reader.readComment();
         char c = reader.firstNotSpaceChar();
         if (c != '{') {
             throw new JsonParseException("不是JsonObject的数据");
@@ -344,6 +346,8 @@ public class Eson {
         StringJson5Reader reader = THREAD_STRING_JSON5READER.get();
         reader.reset();
         reader.setJsonData(json);
+        // JSON5 允许根对象之前有注释
+        reader.readComment();
         char c = reader.firstNotSpaceChar();
         if (c != '{') {
             throw new JsonParseException("不是JsonObject的数据");
@@ -360,6 +364,8 @@ public class Eson {
         ByteArrayJson5Reader reader = THREAD_BYTEARRAY_JSON5READER.get();
         reader.reset();
         reader.setJsonData(json);
+        // JSON5 允许根对象之前有注释
+        reader.readComment();
         char c = reader.firstNotSpaceChar();
         if (c != '{') {
             throw new JsonParseException("不是JsonObject的数据");

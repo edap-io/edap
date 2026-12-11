@@ -10,6 +10,14 @@
     </parent>
 
     <artifactId>edap-data-parent</artifactId>
+    <!--
+      数据访问家族单独发版本（0.1.4-SNAPSHOT），内核依赖仍留在 ${edap.version}（0.1.3）。
+      根 pom 的 dependencyManagement 把家族成员钉在 ${edap.data.version}，
+      插值时按<b>当前子模块</b>的版本算 —— 不在下面显式钉死的话，
+      edap-data-jdbc-dao:0.1.4 传递依赖就会拖进 edap-data-api:0.1.3，
+      拿到的是<b>半套</b>修复 —— dao 是新的、api 是旧的。
+    -->
+    <version>${edap.data.version}</version>
     <packaging>pom</packaging>
     <modules>
         <module>edap-data-api</module>
@@ -17,5 +25,30 @@
         <module>edap-data-jdbc-dao-spring</module>
         <module>edap-datasource</module>
     </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-data-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-data-jdbc-dao</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-data-jdbc-dao-spring</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.edap</groupId>
+                <artifactId>edap-datasource</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
 </project>

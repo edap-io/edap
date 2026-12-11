@@ -162,24 +162,30 @@ public class HttpHandlerGenerator {
 
     private void visitInvokeBean(MethodVisitor mv, int varHttReq, int varHttpResp, int varReq) {
         if (isPost) {
-            String bodyName = toInternalName(HttpBody.class.getName());
-            mv.visitVarInsn(ALOAD, varHttpResp);
-            mv.visitFieldInsn(GETSTATIC, handlerName, "bean", "L" + serviceIf + ";");
-            mv.visitVarInsn(ALOAD, varHttReq);
-
-            mv.visitMethodInsn(INVOKEINTERFACE, "io/edap/http/HttpRequest", "getBody",
-                    "()Lio/edap/http/HttpBody;", true);
-            mv.visitMethodInsn(INVOKEINTERFACE, bodyName, "toByteArray", "()[B", true);
-            mv.visitLdcInsn(Type.getType("L" + reqType + ";"));
-            mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "parseObject",
-                    "([BLjava/lang/Class;)Ljava/lang/Object;", false);
-            mv.visitTypeInsn(CHECKCAST, reqType);
-            mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(), "(L" + reqType + ";)L" + respType + ";", true);
-            mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "toJsonBytes",
-                    "(Ljava/lang/Object;)[B", false);
-            mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
-                    "([B)Lio/edap/http/HttpResponse;", false);
-            mv.visitInsn(POP);
+            visitParseAndInvokeMethod();
+//            String bodyName = toInternalName(HttpBody.class.getName());
+//            mv.visitVarInsn(ALOAD, varHttpResp);
+//            mv.visitFieldInsn(GETSTATIC, handlerName, "bean", "L" + serviceIf + ";");
+//            mv.visitVarInsn(ALOAD, varHttReq);
+//
+//            mv.visitMethodInsn(INVOKEINTERFACE, "io/edap/http/HttpRequest", "getBody",
+//                    "()Lio/edap/http/HttpBody;", true);
+//            mv.visitMethodInsn(INVOKEINTERFACE, bodyName, "toByteArray", "()[B", true);
+//            mv.visitLdcInsn(Type.getType("L" + reqType + ";"));
+//            mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "parseObject",
+//                    "([BLjava/lang/Class;)Ljava/lang/Object;", false);
+//            mv.visitTypeInsn(CHECKCAST, reqType);
+//            mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(), "(L" + reqType + ";)L" + respType + ";", true);
+//            mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "toJsonBytes",
+//                    "(Ljava/lang/Object;)[B", false);
+//            mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
+//                    "([B)Lio/edap/http/HttpResponse;", false);
+            // parseAndInvoke 返回 void —— 调用后栈上不再有值,不能再 POP(否则栈下溢)
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitVarInsn(ALOAD, 1);
+            mv.visitVarInsn(ALOAD, 2);
+            mv.visitMethodInsn(INVOKESPECIAL, handlerName, "parseAndInvoke",
+                    "(Lio/edap/http/HttpRequest;Lio/edap/http/HttpResponse;)V", false);
 
         } else {
             mv.visitTypeInsn(NEW, reqType);
@@ -258,19 +264,174 @@ public class HttpHandlerGenerator {
                 throw new RuntimeException(e);
             }
 
-
-            mv.visitVarInsn(ALOAD, varHttpResp);
-            mv.visitFieldInsn(GETSTATIC, handlerName, "bean",
-                    "L" + serviceIf + ";");
+            visitDoInvoke();
+//            mv.visitVarInsn(ALOAD, varHttpResp);
+//            mv.visitFieldInsn(GETSTATIC, handlerName, "bean",
+//                    "L" + serviceIf + ";");
+//            mv.visitVarInsn(ALOAD, varReq);
+//            mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(),
+//                    "(L" + reqType + ";)L" + respType + ";", true);
+//            mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "toJsonBytes",
+//                    "(Ljava/lang/Object;)[B", false);
+//            mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
+//                    "([B)Lio/edap/http/HttpResponse;", false);
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitVarInsn(ALOAD, 1);
+            mv.visitVarInsn(ALOAD, 2);
             mv.visitVarInsn(ALOAD, varReq);
-            mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(),
-                    "(L" + reqType + ";)L" + respType + ";", true);
-            mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "toJsonBytes",
-                    "(Ljava/lang/Object;)[B", false);
-            mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
-                    "([B)Lio/edap/http/HttpResponse;", false);
-            mv.visitInsn(POP);
+            mv.visitMethodInsn(INVOKESPECIAL, handlerName, "doInvoke",
+                    "(Lio/edap/http/HttpRequest;Lio/edap/http/HttpResponse;L" + reqType + ";)V", false);
+            //mv.visitInsn(POP);
         }
+    }
+
+    private void visitDoInvoke() {
+//        MethodVisitor mv = cw.visitMethod(ACC_PRIVATE, "doInvoke",
+//                "(Lio/edap/http/HttpRequest;Lio/edap/http/HttpResponse;" +
+//                        "L" + reqType + ";)V", null, new String[] { "java/io/IOException" });
+//        mv.visitCode();
+//        mv.visitVarInsn(ALOAD, 2);
+//        mv.visitFieldInsn(GETSTATIC, handlerName, "bean", "L" + serviceIf + ";");
+//        mv.visitVarInsn(ALOAD, 3);
+//        mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(),
+//                "(L" + reqType + ";)L" + respType + ";", true);
+//        mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "toJsonBytes",
+//                "(Ljava/lang/Object;)[B", false);
+//        mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
+//                "([B)Lio/edap/http/HttpResponse;", false);
+//        mv.visitInsn(POP);
+//        mv.visitInsn(RETURN);
+//        mv.visitMaxs(3, 4);
+//        mv.visitEnd();
+
+        MethodVisitor mv = cw.visitMethod(ACC_PRIVATE, "doInvoke",
+                "(Lio/edap/http/HttpRequest;Lio/edap/http/HttpResponse;" +
+                        "L" + reqType + ";)V", null, new String[] { "java/io/IOException" });
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitLdcInsn("content-type");
+        mv.visitMethodInsn(INVOKEINTERFACE, "io/edap/http/HttpRequest", "getHeaderValue",
+                "(Ljava/lang/String;)Lio/edap/http/HeaderValue;", true);
+        mv.visitVarInsn(ASTORE, 4);
+        mv.visitVarInsn(ALOAD, 4);
+        Label label0 = new Label();
+        mv.visitJumpInsn(IFNULL, label0);
+        mv.visitVarInsn(ALOAD, 4);
+        mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HeaderValue", "getData",
+                "()[B", false);
+        mv.visitFieldInsn(GETSTATIC, "io/edap/container/utils/ProtoServiceUtils",
+                "CONTENT_TYPE_PROTOBUF", "[B");
+        mv.visitMethodInsn(INVOKESTATIC, "io/edap/util/ByteSearch", "contains",
+                "([B[B)Z", false);
+        mv.visitJumpInsn(IFEQ, label0);
+        mv.visitVarInsn(ALOAD, 2);
+        mv.visitFieldInsn(GETSTATIC, handlerName, "bean", "L" + serviceIf + ";");
+        mv.visitVarInsn(ALOAD, 3);
+        mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(),
+                "(L" + reqType + ";)L" + respType + ";", true);
+        mv.visitMethodInsn(INVOKESTATIC, "io/edap/protobuf/ProtoBuf", "toByteArray",
+                "(Ljava/lang/Object;)[B", false);
+        mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
+                "([B)Lio/edap/http/HttpResponse;", false);
+        mv.visitInsn(POP);
+        Label label1 = new Label();
+        mv.visitJumpInsn(GOTO, label1);
+        mv.visitLabel(label0);
+        mv.visitFrame(Opcodes.F_APPEND,1, new Object[] {"io/edap/http/HeaderValue"}, 0, null);
+        mv.visitVarInsn(ALOAD, 2);
+        mv.visitFieldInsn(GETSTATIC, handlerName, "bean", "L" + serviceIf + ";");
+        mv.visitVarInsn(ALOAD, 3);
+        mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(),
+                "(L" + reqType + ";)L" + respType + ";", true);
+        mv.visitMethodInsn(INVOKESTATIC, "io/edap/json/Eson", "toJsonBytes",
+                "(Ljava/lang/Object;)[B", false);
+        mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
+                "([B)Lio/edap/http/HttpResponse;", false);
+        mv.visitInsn(POP);
+        mv.visitLabel(label1);
+        mv.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(3, 5);
+        mv.visitEnd();
+    }
+
+    /**
+     * POST 的 body 解码 → 调业务方法 → 编码响应 → 写回。
+     *
+     * <p>按 content-type 决定用 protobuf 还是 json 解码请求体、编码响应体。两个分支除了
+     * 编解码器不同,方法描述符完全一致,所以抽成同一个生成方法。</p>
+     *
+     * <p>局部变量:0=this 1=req 2=resp 3=content-type 头 4=bean 5=响应字节</p>
+     */
+    private void visitParseAndInvokeMethod() {
+        MethodVisitor mv = cw.visitMethod(ACC_PRIVATE, "parseAndInvoke",
+                "(Lio/edap/http/HttpRequest;Lio/edap/http/HttpResponse;)V", null,
+                new String[] { "java/io/IOException" });
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitLdcInsn("content-type");
+        mv.visitMethodInsn(INVOKEINTERFACE, "io/edap/http/HttpRequest", "getHeaderValue",
+                "(Ljava/lang/String;)Lio/edap/http/HeaderValue;", true);
+        mv.visitVarInsn(ASTORE, 3);
+        mv.visitVarInsn(ALOAD, 3);
+        Label lbJson = new Label();
+        mv.visitJumpInsn(IFNULL, lbJson);
+        mv.visitVarInsn(ALOAD, 3);
+        mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HeaderValue", "getData",
+                "()[B", false);
+        mv.visitFieldInsn(GETSTATIC, "io/edap/container/utils/ProtoServiceUtils",
+                "CONTENT_TYPE_PROTOBUF", "[B");
+        mv.visitMethodInsn(INVOKESTATIC, "io/edap/util/ByteSearch", "contains",
+                "([B[B)Z", false);
+        mv.visitJumpInsn(IFEQ, lbJson);
+
+        // content-type 是 protobuf
+        visitDecodeInvokeEncode(mv, "io/edap/protobuf/ProtoBuf", "toObject", "toByteArray");
+
+        Label lbEnd = new Label();
+        mv.visitJumpInsn(GOTO, lbEnd);
+
+        // 其余按 json 处理
+        mv.visitLabel(lbJson);
+        visitDecodeInvokeEncode(mv, "io/edap/json/Eson", "parseObject", "toJsonBytes");
+
+        mv.visitLabel(lbEnd);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(4, 6);
+        mv.visitEnd();
+    }
+
+    /**
+     * 生成「解码请求体 → 调业务方法 → 编码响应 → 写回响应」这一段。
+     *
+     * <p>bean 与响应字节都放局部变量 —— 留在操作数栈上会在方法返回时多出几个值,
+     * 依赖 ASM 帧计算的宽松行为,不可靠。</p>
+     */
+    private void visitDecodeInvokeEncode(MethodVisitor mv, String codecClass,
+                                         String decodeMethod, String encodeMethod) {
+        mv.visitFieldInsn(GETSTATIC, handlerName, "bean", "L" + serviceIf + ";");
+        mv.visitVarInsn(ASTORE, 4);
+        mv.visitVarInsn(ALOAD, 4);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKEINTERFACE, "io/edap/http/HttpRequest", "getBody",
+                "()Lio/edap/http/HttpBody;", true);
+        mv.visitMethodInsn(INVOKEINTERFACE, "io/edap/http/HttpBody", "toByteArray",
+                "()[B", true);
+        mv.visitLdcInsn(Type.getType("L" + reqType + ";"));
+        mv.visitMethodInsn(INVOKESTATIC, codecClass, decodeMethod,
+                "([BLjava/lang/Class;)Ljava/lang/Object;", false);
+        mv.visitTypeInsn(CHECKCAST, reqType);
+        mv.visitMethodInsn(INVOKEINTERFACE, serviceIf, method.getName(),
+                "(L" + reqType + ";)L" + respType + ";", true);
+        mv.visitMethodInsn(INVOKESTATIC, codecClass, encodeMethod,
+                "(Ljava/lang/Object;)[B", false);
+        mv.visitVarInsn(ASTORE, 5);
+        // 实例方法的接收者要先压栈,再压参数
+        mv.visitVarInsn(ALOAD, 2);
+        mv.visitVarInsn(ALOAD, 5);
+        mv.visitMethodInsn(INVOKEVIRTUAL, "io/edap/http/HttpResponse", "write",
+                "([B)Lio/edap/http/HttpResponse;", false);
+        mv.visitInsn(POP);
     }
 
     private void visitHandleMethod() {
@@ -292,12 +453,13 @@ public class HttpHandlerGenerator {
         int varEx         = varErrorEx + 1;
         //String resolverBeanName = null;
         if (resolverBeanName != null) {
+            // ①业务异常:记日志 + 回错误响应
+            // ②异常处理块自身再抛(比如日志组件炸了):清 ctx 后原样抛出
+            //   —— 不能给 (lbStart, lbEnd) 再挂一条 catch-all:"java/lang/Throwable" 在前,
+            //   catch-all 永远选不中(JVM 取第一条匹配),挂上去只是死代码。
             Label lbError = new Label();
-            mv.visitTryCatchBlock(lbStart, lbEnd, lbError, null);
             Label lbExHdl = new Label();
             mv.visitTryCatchBlock(lbEx, lbExHdl, lbError, null);
-            Label lbFinalHdl = new Label();
-            mv.visitTryCatchBlock(lbError, lbFinalHdl, lbError, null);
 
             writeJsonContentType(mv, varHttpResp);
 
@@ -398,11 +560,9 @@ public class HttpHandlerGenerator {
                     "clear", "()V", false);
             mv.visitJumpInsn(GOTO, label7);
 
-            // 处理java.lang.Error的异常
+            // 异常处理块自身再抛 —— 清 ctx 后原样抛出
             mv.visitLabel(lbError);
             mv.visitVarInsn(ASTORE, varErrorEx);
-
-            mv.visitLabel(lbFinalHdl);
             mv.visitMethodInsn(INVOKESTATIC, toInternalName(RequestContextHolder.class.getName()),
                     "clear", "()V", false);
 

@@ -18,6 +18,8 @@ package io.edap.http.rangedecoder;
 
 
 import io.edap.buffer.FastBuf;
+import io.edap.http.HttpBody;
+import io.edap.http.body.HeapHttpBody;
 import io.edap.http.codec.HttpFastBufDataRange;
 import io.edap.http.header.ContentTypeHeader;
 import io.edap.http.HeaderValue;
@@ -32,6 +34,8 @@ import java.nio.ByteBuffer;
 
 public class BodyDecoder {
 
+    static final HttpBody EMPTY_BODY = new HeapHttpBody(new byte[0]);
+
     public void decode(HttpRequest request, FastBuf buf, HttpFastBufDataRange dataRange,
 					   ParseResult<HttpRequest> result, HttpNioSession httpNioSession) {
         String method = request.getMethod();
@@ -39,10 +43,18 @@ public class BodyDecoder {
             result.setFinished(true);
         } else {
             int contentLength = request.getContentLength();
-            String transferEncoding = null;
             if (contentLength == 0) {
+                request.setBody(EMPTY_BODY);
 				result.setFinished(true);
             } else if (contentLength > 0) {
+                int maxBodyBytes = httpNioSession.getMaxBodyBytes();
+                if (maxBodyBytes > 0 && contentLength > maxBodyBytes) {
+                    // ★ 声明的 body 就超上限 —— 根本不读，直接判 413。
+                    //   （不读是必须的：真去读就是让攻击者用一句话占满堆）
+                    httpNioSession.setBodyTooLarge(true);
+                    result.setFinished(true);
+                    return;
+                }
                 String typeValue = "";
                 HeaderValue hv = request.getHeaderValue(ContentTypeHeader.NAME);
                 if (hv == null) {
@@ -58,12 +70,49 @@ public class BodyDecoder {
                 }
 				result.setFinished(decodeFixedBody(typeValue, buf, contentLength, request, httpNioSession));
             } else {
+                // contentLength < 0 —— 没有 Content-Length 头
                 HeaderValue encodingVal = request.getHeaderValue("Transfer-Encoding");
-                if (encodingVal != null) {
-                    transferEncoding = encodingVal.getValue();
+                String transferEncoding = encodingVal == null ? null : encodingVal.getValue();
+                if (transferEncoding != null && transferEncoding.toLowerCase(java.util.Locale.ROOT).contains("chunked")) {
+                    result.setFinished(decodeChunkedBody(buf, request, httpNioSession));
+                } else {
+                    // ★ 没有 Content-Length 也没有 chunked ⇒ 按 RFC 9112 §6.3 请求体为空。
+                    //   改造前这里什么都不做（Transfer-Encoding 读进局部变量就丢了），
+                    //   请求永远不派发、连接永远挂着 —— 任何不带 Content-Length 的 POST 都会打挂连接。
+                    result.setFinished(true);
                 }
             }
         }
+    }
+
+    /**
+     * 解码 chunked 请求体。
+     *
+     * <p>跨多次 socket read 的状态在 {@link HttpNioSession#getOrCreateChunkedDecoder()}
+     * 持有的解码器里；每次 decode 调用消费掉本次 read 里属于 body 的全部字节。</p>
+     *
+     * @return true 表示 body 已收齐（或因超限而结束）
+     */
+    private boolean decodeChunkedBody(FastBuf buf, HttpRequest request, HttpNioSession httpNioSession) {
+        ChunkedBodyDecoder decoder = httpNioSession.getOrCreateChunkedDecoder();
+        boolean finished = decoder.decode(buf, httpNioSession.getMaxBodyBytes());
+        if (decoder.isTooLarge()) {
+            // 超过上限：丢弃已累积的内存，标记超限，由上层回 413 并断连
+            decoder.discard();
+            httpNioSession.clearChunkedDecoder();
+            httpNioSession.setBodyTooLarge(true);
+            return true;
+        }
+        if (!finished) {
+            // 数据不够，等下一次 read
+            httpNioSession.setDecodeState(io.edap.http.HttpDecoder.State.READ_BODY);
+            return false;
+        }
+        request.setBody(decoder.toBody());
+        httpNioSession.clearChunkedDecoder();
+        // 收齐后必须把 decodeState 复位，否则下一个 keep-alive 请求会被当成上一个请求的 body 继续读
+        httpNioSession.setDecodeState(io.edap.http.HttpDecoder.State.SKIP_CONTROL_CHARS);
+        return true;
     }
 
     /**

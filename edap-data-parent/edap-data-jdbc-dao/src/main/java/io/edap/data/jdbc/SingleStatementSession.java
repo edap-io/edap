@@ -164,7 +164,8 @@ public class SingleStatementSession implements StatementSession {
                 // (ESTYLR 2026-09-06 反馈:"没有事务的时候,没有机会关闭连接了")
                 // tx 路径(共享 con)下 conIsShared=true,跳过本分支,避免误关共享 con
                 // (ESTYLR 2026-09-05 事故根因)。
-                if (con != null && !conIsShared && !con.isClosed()) {
+                if (con != null && !conIsShared && !con.isClosed()
+                        && (conHolder == null || conHolder.isConnectionOwnedByHolder())) {
                     try {
                         con.close();
                     } catch (SQLException e) {

@@ -1586,6 +1586,32 @@ public class BaseDaoGenerator {
             if (jdbcInfo.isNeedUnbox()) {
                 visitBoxedOpcode(mv, jdbcInfo.getField());
             }
+            /*
+             * SQL NULL 的处理：JDBC 的 getter 对 NULL 列返回 0 / false / null，
+             * 直接 set 会把「数据库里的 NULL」变成「0」——可空的包装类型字段
+             * 就再也分不清「没有值」和「值就是 0」了。
+             * 这里在取值后用 wasNull() 判别：NULL 列不赋值，字段保持默认的 null。
+             * 只有栈上的值是引用（包装类型已装箱、String / Timestamp / byte[] 等）
+             * 时才能这么干 —— 基本类型列的 getter 返回的是基本类型，POP 不了。
+             */
+            boolean valueIsReference = jdbcInfo.isNeedUnbox()
+                    || !JdbcFieldSetFuncGenerator.isPrimitiveJdbcType(jdbcInfo.getJdbcType());
+            Label lbSet = null;
+            Label lbEnd = null;
+            if (valueIsReference) {
+                lbSet = new Label();
+                lbEnd = new Label();
+                mv.visitVarInsn(ALOAD, 4);
+                mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/ResultSet", "wasNull", "()Z", true);
+                mv.visitJumpInsn(IFEQ, lbSet);
+                // wasNull == true：丢掉 getter 返回的默认值（0 / false / null），不赋值。
+                // 两次 POP：一次丢掉读到的值，一次丢掉栈底的实体引用 ——
+                // 赋值路径走完 setter 后栈也是空的，两条路径必须在合并点对齐。
+                mv.visitInsn(POP);
+                mv.visitInsn(POP);
+                mv.visitJumpInsn(GOTO, lbEnd);
+                mv.visitLabel(lbSet);
+            }
             if (!jdbcInfo.isBaseType() && !jdbcInfo.getJdbcType().equals(jdbcInfo.getFieldType())) {
                 String methodName = Convertor.getConvertMethodName(jdbcInfo.getFieldType());
                 if (methodSet.contains(methodName)) {
@@ -1601,6 +1627,9 @@ public class BaseDaoGenerator {
             }
             mv.visitMethodInsn(INVOKEVIRTUAL, entityName, setMethod,
                     "(" + getDescriptor(jdbcInfo.getField().getType()) + ")V", false);
+            if (valueIsReference) {
+                mv.visitLabel(lbEnd);
+            }
         }
 
 //        mv.visitVarInsn(ALOAD, 5);

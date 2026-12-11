@@ -21,6 +21,7 @@ import io.edap.buffer.FastBuf;
 import io.edap.nio.ParseResult;
 import io.edap.nio.codec.BytesDataRange;
 import io.edap.http.codec.HttpFastBufDataRange;
+import io.edap.http.rangedecoder.ChunkedBodyDecoder;
 import io.edap.log.Logger;
 import io.edap.log.LoggerManager;
 import io.edap.util.ByteData;
@@ -48,6 +49,32 @@ public abstract class HttpNioSession extends NioServerSession<HttpRequest> {
      */
     private ByteBuffer               bodyAccumBuf;
     private int                      bodyAccumWritten;
+
+    /**
+     * chunked 请求体的解码器（每个连接一个，跨 read 保存状态）。
+     * 没有 chunked 请求时为 null。
+     */
+    private ChunkedBodyDecoder       chunkedDecoder;
+
+    /**
+     * 请求体大小上限（字节）。超过即拒绝（413）。
+     */
+    private int                      maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
+
+    /**
+     * 本次请求的 body 是否因超过 {@link #maxBodyBytes} 而被放弃。
+     * 由 {@link io.edap.http.rangedecoder.BodyDecoder} 置位，
+     * 由 {@code HttpServerNioSession.handle} 消费（回 413 + 断连）。
+     */
+    private boolean                  bodyTooLarge;
+
+    /**
+     * 请求体大小上限的默认值 —— 256MB。
+     *
+     * <p>git push 一个 50MB 的 pack 会先发 {@code Content-Length: 4} 的空请求，
+     * 再用 chunked 发整个 pack，所以上限必须容得下大 pack。</p>
+     */
+    public static final int          DEFAULT_MAX_BODY_BYTES = 256 * 1024 * 1024;
 
     public HttpNioSession() {
 
@@ -144,6 +171,54 @@ public abstract class HttpNioSession extends NioServerSession<HttpRequest> {
 
     public void accumulateBodyWritten(int n) {
         bodyAccumWritten += n;
+    }
+
+    /**
+     * 取（或懒创建）本连接的 chunked 解码器。
+     *
+     * <p>每个连接一个实例：chunked 的解析状态（已读到第几个 chunk、行缓冲、累积字节数）
+     * 必须跨 socket read 存活，而 read 之间 {@code FastBuf} 会被复用。</p>
+     */
+    public ChunkedBodyDecoder getOrCreateChunkedDecoder() {
+        if (chunkedDecoder == null) {
+            chunkedDecoder = new ChunkedBodyDecoder();
+        }
+        return chunkedDecoder;
+    }
+
+    /**
+     * 丢掉本连接的 chunked 解码器（body 收齐或请求结束后调用）。
+     */
+    public void clearChunkedDecoder() {
+        chunkedDecoder = null;
+    }
+
+    /**
+     * @return 请求体大小上限（字节）
+     */
+    public int getMaxBodyBytes() {
+        return maxBodyBytes;
+    }
+
+    /**
+     * 设置请求体大小上限（字节）。小于等于 0 表示不限制。
+     */
+    public void setMaxBodyBytes(int maxBodyBytes) {
+        this.maxBodyBytes = maxBodyBytes;
+    }
+
+    /**
+     * @return 本次请求的 body 是否因超过上限而被放弃
+     */
+    public boolean isBodyTooLarge() {
+        return bodyTooLarge;
+    }
+
+    /**
+     * 标记本次请求的 body 超过上限。
+     */
+    public void setBodyTooLarge(boolean bodyTooLarge) {
+        this.bodyTooLarge = bodyTooLarge;
     }
 
     public ParseResult<HttpRequest> getParseResult() {

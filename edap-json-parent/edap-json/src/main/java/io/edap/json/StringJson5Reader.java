@@ -44,6 +44,8 @@ public class StringJson5Reader extends StringJsonReader {
         readComment();
         char c = firstNotSpaceChar();
         if (c == '}') {
+            // 空对象，右花括号要吃掉，否则父对象会误以为自己也结束了
+            pos++;
             return jsonObject;
         }
         String key = readKey(c);
@@ -51,17 +53,22 @@ public class StringJson5Reader extends StringJsonReader {
         jsonObject.put(key, value);
         c = firstNotSpaceChar();
         while (true) {
+            // 成员之间可以有注释
+            readComment();
+            c = firstNotSpaceChar();
             if (c == '}') {
                 pos++;
                 break;
             } else if (c == ',') {
                 pos++;
-                c = firstNotSpaceChar();
-                if (c == '}') {
-                    break;
-                }
                 // 忽略注释内容
                 readComment();
+                c = firstNotSpaceChar();
+                if (c == '}') {
+                    // 尾逗号，右花括号同样要吃掉，否则父对象会误以为自己也结束了
+                    pos++;
+                    break;
+                }
                 key = readKey();
                 value = readValue();
                 jsonObject.put(key, value);
@@ -199,19 +206,89 @@ public class StringJson5Reader extends StringJsonReader {
         int _pos = pos;
         String _json = json;
         StringBuilder key = new StringBuilder();
-        for (;_pos<end;_pos++) {
+        while (_pos < end) {
             char c = _json.charAt(_pos);
-            if (c == quotation && _pos > pos && _json.charAt(_pos-1) != '\\') {
-                pos = _pos+1;
-                break;
-            } else {
-                if (c == '\\' && _pos+1 < end) {
-                    continue;
-                }
-                key.append(c);
+            if (c == '\\') {
+                _pos = readEscape(_json, _pos, key);
+                continue;
             }
+            if (c == quotation) {
+                pos = _pos + 1;
+                return key.toString();
+            }
+            key.append(c);
+            _pos++;
         }
-        return key.toString();
+        throw new JsonParseException("字符串没有正常结束");
+    }
+
+    /**
+     * 解析转义序列，解析结果追加到{@code key}，返回转义序列之后的字符位置。
+     *
+     * <p>调用时{@code pos}已经越过了起始引号，所以空串（两个引号紧挨着）也能正常解析。
+     */
+    private int readEscape(String _json, int _pos, StringBuilder key) {
+        if (_pos + 1 >= end) {
+            throw new JsonParseException("字符串没有正常结束");
+        }
+        char esc = _json.charAt(_pos + 1);
+        switch (esc) {
+            case 'b':
+                key.append('\b');
+                return _pos + 2;
+            case 't':
+                key.append('\t');
+                return _pos + 2;
+            case 'n':
+                key.append('\n');
+                return _pos + 2;
+            case 'f':
+                key.append('\f');
+                return _pos + 2;
+            case 'r':
+                key.append('\r');
+                return _pos + 2;
+            case 'v':
+                key.append('\u000b');
+                return _pos + 2;
+            case '"':
+            case '\'':
+            case '/':
+            case '\\':
+                key.append(esc);
+                return _pos + 2;
+            case 'u': {
+                if (_pos + 6 > end) {
+                    throw new JsonParseException("\\u转义没有正常结束");
+                }
+                key.append((char) ((hexValue(_json.charAt(_pos + 2)) << 12)
+                        | (hexValue(_json.charAt(_pos + 3)) << 8)
+                        | (hexValue(_json.charAt(_pos + 4)) << 4)
+                        | hexValue(_json.charAt(_pos + 5))));
+                return _pos + 6;
+            }
+            case '\n':
+                // 行连接符：反斜杠加换行，不产生任何字符
+                return _pos + 2;
+            case '\r': {
+                int next = _pos + 2;
+                if (next < end && _json.charAt(next) == '\n') {
+                    next++;
+                }
+                return next;
+            }
+            default:
+                throw new JsonParseException("Could not parse String at position: " + _pos
+                        + ". Invalid escape combination detected: '\\" + esc + "'");
+        }
+    }
+
+    private static int hexValue(char c) {
+        int v = HEX_DIGITS[c];
+        if (v == INVALID_CHAR_FOR_NUMBER) {
+            throw new JsonParseException("Could not parse unicode escape, expected a hexadecimal digit, got '" + c + "'");
+        }
+        return v;
     }
 
     @Override

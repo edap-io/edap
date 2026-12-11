@@ -84,6 +84,13 @@ public class HttpServer extends Server {
     private volatile Http2ProtocolRouter protocolRouter;
 
     /**
+     * 请求体大小上限（字节）—— 建连时写进每个 session。
+     *
+     * <p>小于等于 0 表示不限制。默认 {@link HttpNioSession#DEFAULT_MAX_BODY_BYTES}。</p>
+     */
+    private int maxBodyBytes = HttpNioSession.DEFAULT_MAX_BODY_BYTES;
+
+    /**
      * 默认构造：自建空 PathInfoMatcher。生产路径一般走 {@link #HttpServer(PathInfoMatcher)}，
      * 由 {@link HttpServerBuilder} 在 build() 时注入（HttpServerBuilder 把 wildcard 注册到自己的
      * PathInfoMatcher 上，build() 再把这个 matcher 转交给 HttpServer，保证 wildcard 路由生效）。
@@ -184,5 +191,22 @@ public class HttpServer extends Server {
         nioSession.setDecoder(requestDecoder);
         nioSession.setWsDecoder(WEBSOCKET_DECODER);
         nioSession.setBufPool(getBufPool());
+        nioSession.setMaxBodyBytes(maxBodyBytes);
+    }
+
+    /**
+     * @return 请求体大小上限（字节）
+     */
+    public int getMaxBodyBytes() {
+        return maxBodyBytes;
+    }
+
+    /**
+     * 设置请求体大小上限（字节）。小于等于 0 表示不限制。
+     *
+     * <p>必须在 server 启动前设置 —— 建连时写进 session。</p>
+     */
+    public void setMaxBodyBytes(int maxBodyBytes) {
+        this.maxBodyBytes = maxBodyBytes;
     }
 }

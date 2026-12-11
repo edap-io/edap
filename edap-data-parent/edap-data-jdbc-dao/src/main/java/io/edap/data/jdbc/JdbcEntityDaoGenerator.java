@@ -28,6 +28,7 @@ import org.objectweb.asm.*;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.sql.Types;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -522,6 +523,7 @@ public class JdbcEntityDaoGenerator extends BaseDaoGenerator {
         int varRows       = varEntitySeq + 1;
         int varIdRs       = varRows + 1;
         int varIdIndex    = varIdRs + 1;
+        int varTmpValue   = varIdIndex + 1;
 
         Label lbOuterFinally = new Label();
         mv.visitTryCatchBlock(lbInnerThrow, lbOuterFinally, lbInnerThrow, null);
@@ -621,20 +623,22 @@ public class JdbcEntityDaoGenerator extends BaseDaoGenerator {
                 idJdbcInfo = jdbcInfo;
                 continue;
             }
-            mv.visitVarInsn(ALOAD, varPstmt);
-            visitIntInsn(pos, mv);
-            mv.visitVarInsn(ALOAD, varEntity);
-            mv.visitMethodInsn(INVOKEVIRTUAL, entityName, jdbcInfo.getValueMethod().getName(),
-                    "()" + jdbcInfo.getFieldType(), false);
             if (jdbcInfo.isNeedUnbox()) {
-                visitUnboxOpcode(mv, jdbcInfo.getField());
+                // 包装类型：值为 null 时绑 SQL NULL，不能直接拆箱（拆箱遇 null 会 NPE）
+                visitInsertNullableField(mv, varPstmt, varTmpValue, pos, varEntity, jdbcInfo);
+            } else {
+                mv.visitVarInsn(ALOAD, varPstmt);
+                visitIntInsn(pos, mv);
+                mv.visitVarInsn(ALOAD, varEntity);
+                mv.visitMethodInsn(INVOKEVIRTUAL, entityName, jdbcInfo.getValueMethod().getName(),
+                        "()" + jdbcInfo.getFieldType(), false);
+                if (!jdbcInfo.isBaseType() && !jdbcInfo.getJdbcType().equals(jdbcInfo.getFieldType())) {
+                    mv.visitMethodInsn(INVOKESTATIC, CONVERTOR_NAME, getConvertMethodName(jdbcInfo.getJdbcType()),
+                            "(" + jdbcInfo.getFieldType() + ")" + jdbcInfo.getJdbcType(), false);
+                }
+                mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/PreparedStatement",
+                        jdbcInfo.getJdbcMethod(), "(I" + jdbcInfo.getJdbcType() + ")V", true);
             }
-            if (!jdbcInfo.isBaseType() && !jdbcInfo.getJdbcType().equals(jdbcInfo.getFieldType())) {
-                mv.visitMethodInsn(INVOKESTATIC, CONVERTOR_NAME, getConvertMethodName(jdbcInfo.getJdbcType()),
-                        "(" + jdbcInfo.getFieldType() + ")" + jdbcInfo.getJdbcType(), false);
-            }
-            mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/PreparedStatement",
-                    jdbcInfo.getJdbcMethod(), "(I" + jdbcInfo.getJdbcType() + ")V", true);
             pos++;
         }
         // 如果主键不为空则为jdbc设置主键的值
@@ -1103,6 +1107,7 @@ public class JdbcEntityDaoGenerator extends BaseDaoGenerator {
         // 循环持久化bean的字段分别进行设置
         int pos = 1;
         int pstmtVar = 3;
+        int tmpVar = 9;
         List<JdbcInfo> jdbcInfos = DaoUtil.getJdbcInfos(entity);
         JdbcInfo idJdbcInfo = null;
         for (JdbcInfo jdbcInfo : jdbcInfos) {
@@ -1110,21 +1115,23 @@ public class JdbcEntityDaoGenerator extends BaseDaoGenerator {
                 idJdbcInfo = jdbcInfo;
                 continue;
             }
-            mv.visitVarInsn(ALOAD, pstmtVar);
-            visitIntInsn(pos, mv);
-            mv.visitVarInsn(ALOAD, varEntity);
-            mv.visitMethodInsn(INVOKEVIRTUAL, entityName, jdbcInfo.getValueMethod().getName(),
-                    "()" + jdbcInfo.getFieldType(), false);
             if (jdbcInfo.isNeedUnbox()) {
-                visitUnboxOpcode(mv, jdbcInfo.getField());
+                // 包装类型：值为 null 时绑 SQL NULL，不能直接拆箱（拆箱遇 null 会 NPE）
+                visitInsertNullableField(mv, pstmtVar, tmpVar, pos, varEntity, jdbcInfo);
+            } else {
+                mv.visitVarInsn(ALOAD, pstmtVar);
+                visitIntInsn(pos, mv);
+                mv.visitVarInsn(ALOAD, varEntity);
+                mv.visitMethodInsn(INVOKEVIRTUAL, entityName, jdbcInfo.getValueMethod().getName(),
+                        "()" + jdbcInfo.getFieldType(), false);
+                if (!jdbcInfo.isBaseType() && !jdbcInfo.getJdbcType().equals(jdbcInfo.getFieldType()) &&
+                        !"Ljava/lang/Object;".equals(jdbcInfo.getJdbcType())) {
+                    mv.visitMethodInsn(INVOKESTATIC, CONVERTOR_NAME, getConvertMethodName(jdbcInfo.getJdbcType()),
+                            "(" + jdbcInfo.getFieldType() + ")" + jdbcInfo.getJdbcType(), false);
+                }
+                mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/PreparedStatement",
+                        jdbcInfo.getJdbcMethod(), "(I" + jdbcInfo.getJdbcType() + ")V", true);
             }
-            if (!jdbcInfo.isBaseType() && !jdbcInfo.getJdbcType().equals(jdbcInfo.getFieldType()) &&
-                    !"Ljava/lang/Object;".equals(jdbcInfo.getJdbcType())) {
-                mv.visitMethodInsn(INVOKESTATIC, CONVERTOR_NAME, getConvertMethodName(jdbcInfo.getJdbcType()),
-                        "(" + jdbcInfo.getFieldType() + ")" + jdbcInfo.getJdbcType(), false);
-            }
-            mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/PreparedStatement",
-                    jdbcInfo.getJdbcMethod(), "(I" + jdbcInfo.getJdbcType() + ")V", true);
             pos++;
         }
         // 如果主键不为空则为jdbc设置主键的值
@@ -1216,6 +1223,68 @@ public class JdbcEntityDaoGenerator extends BaseDaoGenerator {
         mv.visitInsn(ATHROW);
         mv.visitMaxs(4, 8);
         mv.visitEnd();
+    }
+
+    /**
+     * 插入一个包装类型字段（Long / Integer / Boolean ...）。
+     *
+     * <p>值为 null 时绑 SQL NULL，非 null 时拆箱后按原路径绑定 ——
+     * 拆箱遇 null 会 NPE，所以必须先判空。
+     *
+     * <p>两条分支在合并点的操作数栈必须都是空的，否则 ASM 算帧会失败。
+     */
+    private void visitInsertNullableField(MethodVisitor mv, int pstmtVar, int tmpVar, int pos,
+                                           int varEntity, JdbcInfo jdbcInfo) {
+        Label lbNull = new Label();
+        Label lbEnd = new Label();
+
+        // 先把字段值取到临时变量并判空（栈上只留一个值）
+        mv.visitVarInsn(ALOAD, varEntity);
+        mv.visitMethodInsn(INVOKEVIRTUAL, entityName, jdbcInfo.getValueMethod().getName(),
+                "()" + jdbcInfo.getFieldType(), false);
+        mv.visitInsn(DUP);
+        mv.visitVarInsn(ASTORE, tmpVar);
+        mv.visitJumpInsn(IFNULL, lbNull);
+
+        // 非 null：拆箱后绑定
+        mv.visitVarInsn(ALOAD, pstmtVar);
+        visitIntInsn(pos, mv);
+        mv.visitVarInsn(ALOAD, tmpVar);
+        visitUnboxOpcode(mv, jdbcInfo.getField());
+        mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/PreparedStatement",
+                jdbcInfo.getJdbcMethod(), "(I" + jdbcInfo.getJdbcType() + ")V", true);
+        mv.visitJumpInsn(GOTO, lbEnd);
+
+        // null：绑 SQL NULL
+        mv.visitLabel(lbNull);
+        mv.visitVarInsn(ALOAD, pstmtVar);
+        visitIntInsn(pos, mv);
+        visitIntInsn(sqlTypeOf(jdbcInfo.getJdbcMethod()), mv);
+        mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/PreparedStatement", "setNull", "(II)V", true);
+
+        mv.visitLabel(lbEnd);
+    }
+
+    /** jdbc setter 方法名对应的 {@link Types} 常量，供 setNull 使用。 */
+    private static int sqlTypeOf(String jdbcMethod) {
+        switch (jdbcMethod) {
+            case "setBoolean":
+                return Types.BOOLEAN;
+            case "setByte":
+                return Types.TINYINT;
+            case "setShort":
+                return Types.SMALLINT;
+            case "setInt":
+                return Types.INTEGER;
+            case "setLong":
+                return Types.BIGINT;
+            case "setFloat":
+                return Types.FLOAT;
+            case "setDouble":
+                return Types.DOUBLE;
+            default:
+                return Types.OTHER;
+        }
     }
 
     private void visitInsertBridgeMethod() {

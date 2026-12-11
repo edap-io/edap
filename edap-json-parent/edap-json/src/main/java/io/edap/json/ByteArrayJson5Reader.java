@@ -112,7 +112,7 @@ public class ByteArrayJson5Reader extends ByteArrayJsonReader {
     protected String readKey(char c) {
         if (c == '"' || c == '\'') {
             pos++;
-            String key = readQuotationMarksString('"');
+            String key = readQuotationMarksString(c);
             c = firstNotSpaceChar();
             if (c != ':') {
                 throw new JsonParseException("Key and value must use colon split");
@@ -274,6 +274,7 @@ public class ByteArrayJson5Reader extends ByteArrayJsonReader {
                         bc = '\r';
                         break;
                     case '"':
+                    case '\'':
                     case '/':
                     case '\\':
                         break;
@@ -339,25 +340,33 @@ public class ByteArrayJson5Reader extends ByteArrayJsonReader {
     @Override
     protected JsonObject readObjectValue() {
         JsonObjectImpl jsonObject = new JsonObjectImpl();
+        // 忽略注释内容
+        readComment();
         char c = firstNotSpaceChar();
         if (c == '}') {
+            // 空对象，右花括号要吃掉，否则父对象会误以为自己也结束了
+            pos++;
             return jsonObject;
         }
-        readComment();
-        c = firstNotSpaceChar();
         String key = readKey(c);
         Object value = readValue();
         jsonObject.put(key, value);
         c = firstNotSpaceChar();
         while (true) {
+            // 成员之间可以有注释
+            readComment();
+            c = firstNotSpaceChar();
             if (c == '}') {
                 pos++;
                 break;
             } else if (c == ',') {
                 pos++;
+                // 忽略注释内容
                 readComment();
                 c = firstNotSpaceChar();
                 if (c == '}') {
+                    // 尾逗号，右花括号同样要吃掉，否则父对象会误以为自己也结束了
+                    pos++;
                     break;
                 }
                 key = readKey(c);

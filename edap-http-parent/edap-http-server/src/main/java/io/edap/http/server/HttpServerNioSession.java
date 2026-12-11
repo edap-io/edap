@@ -26,6 +26,7 @@ import io.edap.http.ws.Ping;
 import io.edap.http.ws.WSAuthenticator;
 import io.edap.log.Logger;
 import io.edap.log.LoggerManager;
+import io.edap.nio.NioSessionCloser;
 import io.edap.pool.Pool;
 import io.edap.util.ByteArrayBuilder;
 import io.edap.util.CollectionUtils;
@@ -83,6 +84,14 @@ public class HttpServerNioSession extends HttpNioSession implements WSConnection
 	private List<AbstractFrame> tmpWSFrames;
 
 	private HttpRequest httpRequest;
+
+	/**
+	 * 响应刷出去之后要不要关掉这条连接。
+	 *
+	 * <p>body 超限时用：body 的字节还压在 socket 里没读，不关连接的话
+	 * 下一个请求会把这些字节当成请求头解析。</p>
+	 */
+	private boolean closeAfterFlush;
 
 	static {
 		THREAD_HTTP_RESPONSE = ThreadLocal.withInitial(() -> {
@@ -196,9 +205,15 @@ public class HttpServerNioSession extends HttpNioSession implements WSConnection
 	public void flush(Pool<FastBuf> bbPool) throws IOException {
 		if (connection == null) {
 			super.flush(bbPool);
-			return;
+		} else {
+			connection.flush(bbPool);
 		}
-		connection.flush(bbPool);
+		if (closeAfterFlush) {
+			// 响应已经刷出去了（413），body 的残余字节还压在 socket 里 —— 必须断连，
+			// 否则下一个请求会把这些字节当成请求头解析。
+			closeAfterFlush = false;
+			NioSessionCloser.close(getServer(), getSelectionKey(), this);
+		}
 	}
 
 	/**
@@ -398,6 +413,14 @@ public class HttpServerNioSession extends HttpNioSession implements WSConnection
 		HttpResponse resp = request.getResponse();
 		resp.setNioSession(this);
 		resp.setRequest(request);
+		if (isBodyTooLarge()) {
+			// ★ body 超过上限 —— 一个字节都没读，直接 413。
+			//   不走业务 handler：handler 拿到的是空 body，语义上会误导调用方。
+			setBodyTooLarge(false);
+			resp.setSimpleResponse(413, null);
+			closeAfterFlush = true;
+			return;
+		}
 		if (pathInfo.isFound()) {
 			if (pathInfo.getWsHandler() != null) {
 				// WebSocket over HTTP/2 需要 RFC 8441（extended CONNECT），本次不实现：

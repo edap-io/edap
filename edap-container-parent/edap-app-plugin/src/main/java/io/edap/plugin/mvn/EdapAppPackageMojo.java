@@ -147,7 +147,18 @@ public class EdapAppPackageMojo extends AbstractMojo {
                 if (edapContainerLibs.contains(key)) {
                     continue;
                 }
-                addNestedJar(jos, artifact.getFile().toPath(), "APP-INF/lib/" + artifact.getFile().getName());
+                /*
+                 * mvn test（只跑到 test 阶段）时，同一 reactor 内的依赖模块还没走到 package，
+                 * artifact.getFile() 指向的是 target/classes 这个目录 —— Files.copy 会抛
+                 * "Is a directory"，ear 直接打包失败。目录形态的 artifact 只能来自
+                 * 未打包的 reactor 模块，没有 jar 可嵌，跳过即可。
+                 */
+                File artifactFile = artifact.getFile();
+                if (artifactFile == null || artifactFile.isDirectory()) {
+                    getLog().info("skip unpackaged reactor artifact " + key);
+                    continue;
+                }
+                addNestedJar(jos, artifactFile.toPath(), "APP-INF/lib/" + artifactFile.getName());
             }
         } catch (Exception e) {
             throw new RuntimeException(e);

@@ -65,6 +65,11 @@ public class HttpServerBuilder {
 
     HttpServer.DecoderType decoderType;
 
+    /**
+     * 请求体大小上限（字节）—— 建连时写进每个 session。小于等于 0 表示不限制。
+     */
+    private int maxBodyBytes = io.edap.http.HttpNioSession.DEFAULT_MAX_BODY_BYTES;
+
     private Map<String, PathInfo> mapping = new HashMap<>();
 
     public HttpServerBuilder listen(int... ports) {
@@ -251,6 +256,30 @@ public class HttpServerBuilder {
     }
 
     /**
+     * 设置请求体大小上限（字节）。
+     *
+     * <p>超过上限的请求直接回 413 并断开连接 —— body 一个字节都不读，
+     * 免得一句 {@code Content-Length: 2GB} 就把堆占满。</p>
+     *
+     * <p>小于等于 0 表示不限制。默认 256MB。</p>
+     */
+    public HttpServerBuilder maxBodyBytes(int maxBodyBytes) {
+        this.maxBodyBytes = maxBodyBytes;
+        return this;
+    }
+
+    /**
+     * 暴露本 builder 持有的 {@link PathInfoMatcher}。
+     *
+     * <p>用于注册通配符路由（catch-all）：精确路径走 {@link #get(String, HttpHandler)}
+     * 进 mapping，由 {@code build()} 灌进 cache；但 prefix/postfix 通配符只能直接
+     * 注册到 matcher 上。</p>
+     */
+    public PathInfoMatcher getPathInfoMatcher() {
+        return pathInfoMatcher;
+    }
+
+    /**
      * path → 已注册的 PathInfo（同一个 path 多次注册不同 method 时合并到同一个 PathInfo）。
      *
      * <p>wildcard 路由（prefix/postfix）在 {@link PathInfoMatcher} 里按 path 字符串去重，
@@ -302,6 +331,7 @@ public class HttpServerBuilder {
         registerBuiltinHandlers();
         HttpServer server = new HttpServer();
         server.setPathInfoMatcher(pathInfoMatcher);
+        server.setMaxBodyBytes(maxBodyBytes);
         applyDecoderType(server);
         applyPathCache();
         BufPool bufPool = new SimpleFastBufPool();
@@ -325,6 +355,7 @@ public class HttpServerBuilder {
         TlsHttpServer server = new TlsHttpServer(context);
         // ★ 与明文 server 共享同一个 PathInfoMatcher —— 一套 handler，两种传输
         server.setPathInfoMatcher(pathInfoMatcher);
+        server.setMaxBodyBytes(maxBodyBytes);
         applyDecoderType(server);
         applyPathCache();
         server.setBufPool(new SimpleFastBufPool());

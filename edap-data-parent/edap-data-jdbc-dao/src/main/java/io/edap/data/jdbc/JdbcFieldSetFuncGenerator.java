@@ -23,6 +23,7 @@ import io.edap.util.CollectionUtils;
 import io.edap.util.internal.GeneratorClassInfo;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 
 import java.lang.reflect.Field;
@@ -138,12 +139,40 @@ public class JdbcFieldSetFuncGenerator {
                 if (jdbcInfo.isNeedUnbox()) {
                     visitBoxOpcode(mv, jdbcInfo.getField());
                 }
+                /*
+                 * SQL NULL 的处理：JDBC 的 getter 对 NULL 列返回 0 / false / null，
+                 * 直接 set 会把「数据库里的 NULL」变成「0」——可空的包装类型字段
+                 * 就再也分不清「没有值」和「值就是 0」了。
+                 * 这里在取值后用 wasNull() 判别：NULL 列不赋值，字段保持默认的 null。
+                 * 只有栈上的值是引用（包装类型已装箱、String / Timestamp / byte[] 等）
+                 * 时才能这么干 —— 基本类型列的 getter 返回的是基本类型，POP 不了。
+                 */
+                boolean valueIsReference = jdbcInfo.isNeedUnbox() || !isPrimitiveJdbcType(jdbcInfo.getJdbcType());
+                Label lbSet = null;
+                Label lbEnd = null;
+                if (valueIsReference) {
+                    lbSet = new Label();
+                    lbEnd = new Label();
+                    mv.visitVarInsn(ALOAD, 2);
+                    mv.visitMethodInsn(INVOKEINTERFACE, "java/sql/ResultSet", "wasNull", "()Z", true);
+                    mv.visitJumpInsn(IFEQ, lbSet);
+                    // wasNull == true：丢掉 getter 返回的默认值（0 / false / null），不赋值。
+                    // 两次 POP：一次丢掉读到的值，一次丢掉栈底的实体引用 ——
+                    // 赋值路径走完 setter 后栈也是空的，两条路径必须在合并点对齐。
+                    mv.visitInsn(POP);
+                    mv.visitInsn(POP);
+                    mv.visitJumpInsn(GOTO, lbEnd);
+                    mv.visitLabel(lbSet);
+                }
                 if (!jdbcInfo.isBaseType() && !jdbcInfo.getJdbcType().equals(jdbcInfo.getFieldType())) {
                     mv.visitMethodInsn(INVOKESTATIC, CONVERTOR_NAME, getConvertMethodName(jdbcInfo.getFieldType()),
                             "(" + jdbcInfo.getJdbcType() + ")" + jdbcInfo.getFieldType(), false);
                 }
                 mv.visitMethodInsn(INVOKEVIRTUAL, entityName, valueMethod,
                         "(" + getDescriptor(jdbcInfo.getField().getType()) + ")V", false);
+                if (valueIsReference) {
+                    mv.visitLabel(lbEnd);
+                }
             }
         }
 
@@ -151,6 +180,27 @@ public class JdbcFieldSetFuncGenerator {
         mv.visitInsn(RETURN);
         mv.visitMaxs(3, 3);
         mv.visitEnd();
+    }
+
+    /**
+     * jdbcType 是否是基本类型描述符（Z B S I F J D）。
+     *
+     * <p>是基本类型时 ResultSet 的 getter 返回基本类型，栈上放不下 null，
+     * 也就没法用 POP 把「读到的默认值」丢掉。
+     */
+    static boolean isPrimitiveJdbcType(String jdbcType) {
+        switch (jdbcType) {
+            case "Z":
+            case "B":
+            case "S":
+            case "I":
+            case "F":
+            case "J":
+            case "D":
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void visitBoxOpcode(MethodVisitor mv, Field field) {

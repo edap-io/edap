@@ -93,6 +93,11 @@ public class Convertor {
     }
 
     public static java.lang.String toJavaLangString(Character c) {
+        // Character 为 null 时必须返回 null —— String.valueOf(Object) 会返回字符串 "null"，
+        // 那样可空的 char 列会被写成字面量 'null'，而不是 SQL NULL
+        if (c == null) {
+            return null;
+        }
         return String.valueOf(c);
     }
 
