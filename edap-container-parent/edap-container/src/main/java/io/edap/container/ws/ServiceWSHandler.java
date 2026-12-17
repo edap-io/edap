@@ -210,16 +210,16 @@ public class ServiceWSHandler implements WSHandler {
         try {
             BizReqMsg bizReqMsg = ProtoBuf.toObject(bytes, BizReqMsg.class);
             String method = bizReqMsg.getMethod();
-            long msgId = bizReqMsg.getId();
+            String msgId = bizReqMsg.getId();
             log.info("msgId:{},method:{},bytes.length:{}",
                     l -> l.arg(bizReqMsg).arg(method)
                             .arg(bizReqMsg.getData()!=null?bizReqMsg.getData().length:0));
             WSServiceMsgHandler<?> handler = msgHandlers.get(method);
             if (handler == null) {
                 if ("_ping".equalsIgnoreCase(method)) {
-                    sendPong(ws, String.valueOf(msgId), Collections.EMPTY_MAP);
+                    sendPong(ws, msgId, Collections.EMPTY_MAP);
                 } else {
-                    sendError(ws, String.valueOf(msgId), 404, "method not found: " + method);
+                    sendError(ws, msgId, 404, "method not found: " + method);
                 }
                 return;
             }
@@ -246,17 +246,17 @@ public class ServiceWSHandler implements WSHandler {
                     }
                 }
                 if (reqType == null) {
-                    sendError(ws, String.valueOf(msgId), 500, "handle method error");
+                    sendError(ws, msgId, 500, "handle error");
                     return;
                 }
                 Object result = hdl.handle(ProtoBuf.toObject(bizReqMsg.getData(), reqType));
-                sendOk(ws, String.valueOf(msgId), result);
+                sendOk(ws, msgId, result);
             } catch (Throwable biz) {
                 final String methodFinal = method;
-                String msgIdFinal = String.valueOf(msgId);
+                String msgIdFinal = msgId;
                 log.warn("WS biz error: method={}, msgId={}",
                         l -> l.arg(methodFinal).arg(msgIdFinal).threw(biz));
-                sendError(ws, msgIdFinal, 500, "internal error");
+                sendError(ws, msgId, 500, "internal error");
             }
         } catch (Exception e) {
             log.error("ProtoBuf.toObject error", e);
