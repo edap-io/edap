@@ -14,9 +14,11 @@ import io.edap.mw.context.RequestContext;
 import io.edap.mw.context.RequestContextHolder;
 import io.edap.mw.context.UserResolver;
 import io.edap.nio.util.NetUtil;
+import io.edap.protobuf.ProtoBuf;
 import io.edap.util.CollectionUtils;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -81,6 +83,10 @@ public class ServiceWSHandler implements WSHandler {
      * volatile publish 保证 reader 要么看到旧版本要么看到新版本。
      */
     private volatile Map<String, WSServiceMsgHandler<?>> msgHandlers = Collections.emptyMap();
+
+    private final ConcurrentHashMap<String, Class<?>> appHandlerReqType =
+            new ConcurrentHashMap<>();
+
 
     public ServiceWSHandler(Container container) {
         // "jwtUserResolver" 是 Container.attach() 阶段 register 的框架默认 bean
@@ -198,7 +204,64 @@ public class ServiceWSHandler implements WSHandler {
         // 1. 解 field#1 (bytes method)
         // 2. 解 field#2 (varint msgId)
         // 3. 解 field#3 (bytes payload)
-        sendError(ws, "", 501, "protobuf not implemented yet");
+        log.info("msg:{}", l -> l.arg(bytes));
+        if (ws == null || bytes == null) return;
+        RequestContextHolder.clear();
+        try {
+            BizReqMsg bizReqMsg = ProtoBuf.toObject(bytes, BizReqMsg.class);
+            String method = bizReqMsg.getMethod();
+            String msgId = bizReqMsg.getId();
+            log.info("msgId:{},method:{},bytes.length:{}",
+                    l -> l.arg(bizReqMsg).arg(method)
+                            .arg(bizReqMsg.getData()!=null?bizReqMsg.getData().length:0));
+            WSServiceMsgHandler<?> handler = msgHandlers.get(method);
+            if (handler == null) {
+                if ("_ping".equalsIgnoreCase(method)) {
+                    sendPong(ws, msgId, Collections.EMPTY_MAP);
+                } else {
+                    sendError(ws, msgId, 404, "method not found: " + method);
+                }
+                return;
+            }
+
+            try {
+                Object requestContextObj = ws.getSessionContext("loginInfo");
+                if (requestContextObj != null && requestContextObj instanceof RequestContext) {
+                    RequestContextHolder.set((RequestContext) requestContextObj);
+                }
+                // wildcard capture：msgHandlers 的 handler 是 WSServiceMsgHandler<?>，取出的实例
+                // 类型变量绑定为具体 ?；这里 payload 已知是 JsonObject，handler 的 T 也是
+                // JsonObject（WsHandlerGenerator 固定生成 WSServiceMsgHandler<Object> 实现，
+                // handle 内部 cast JsonObject → 业务 POJO），直接调 handle 走 volatile map 的
+                // 同 method handler 是同一 Class 实例。
+                Class<?> reqType = appHandlerReqType.get(method);
+                WSServiceMsgHandler hdl = (WSServiceMsgHandler) handler;
+                if (reqType == null) {
+                    Method[] ms = hdl.getClass().getMethods();
+                    for (Method m : ms) {
+                        if (m.getName().equals("handle")) {
+                            reqType = m.getParameterTypes()[0];
+                            appHandlerReqType.put(method, reqType);
+                        }
+                    }
+                }
+                if (reqType == null) {
+                    sendError(ws, msgId, 500, "handle method error");
+                    return;
+                }
+                Object result = hdl.handle(ProtoBuf.toObject(bizReqMsg.getData(), reqType));
+                sendOk(ws, msgId, result);
+            } catch (Throwable biz) {
+                final String methodFinal = method;
+                String msgIdFinal = msgId;
+                log.warn("WS biz error: method={}, msgId={}",
+                        l -> l.arg(methodFinal).arg(msgIdFinal).threw(biz));
+                sendError(ws, msgId, 500, "internal error");
+            }
+        } catch (Exception e) {
+            log.error("ProtoBuf.toObject error", e);
+            sendError(ws, "", 501, "protobuf not implemented yet");
+        }
     }
 
     @Override

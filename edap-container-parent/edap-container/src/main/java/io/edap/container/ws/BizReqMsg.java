@@ -6,7 +6,7 @@ public class BizReqMsg {
 
     private String id;
     private String method;
-    private JsonObject data;
+    private byte[] data;
 
     public String getId() {
         return id;
@@ -24,11 +24,11 @@ public class BizReqMsg {
         this.method = method;
     }
 
-    public JsonObject getData() {
+    public byte[] getData() {
         return data;
     }
 
-    public void setData(JsonObject data) {
+    public void setData(byte[] data) {
         this.data = data;
     }
 }
