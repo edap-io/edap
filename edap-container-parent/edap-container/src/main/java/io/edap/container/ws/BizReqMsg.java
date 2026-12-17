@@ -4,15 +4,15 @@ import io.edap.json.JsonObject;
 
 public class BizReqMsg {
 
-    private long id;
+    private String id;
     private String method;
     private byte[] data;
 
-    public long getId() {
+    public String getId() {
         return id;
     }
 
-    public void setId(long id) {
+    public void setId(String id) {
         this.id = id;
     }
 
