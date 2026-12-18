@@ -204,7 +204,7 @@ public class ServiceWSHandler implements WSHandler {
         // 1. 解 field#1 (bytes method)
         // 2. 解 field#2 (varint msgId)
         // 3. 解 field#3 (bytes payload)
-        log.info("msg:{}", l -> l.arg(bytes));
+        log.info("msg:{}", l -> l.arg(bytes==null?"null":bytes.length));
         if (ws == null || bytes == null) return;
         RequestContextHolder.clear();
         try {
@@ -212,7 +212,7 @@ public class ServiceWSHandler implements WSHandler {
             String method = bizReqMsg.getMethod();
             String msgId = bizReqMsg.getId();
             log.info("msgId:{},method:{},bytes.length:{}",
-                    l -> l.arg(bizReqMsg).arg(method)
+                    l -> l.arg(bizReqMsg.getId()).arg(method)
                             .arg(bizReqMsg.getData()!=null?bizReqMsg.getData().length:0));
             WSServiceMsgHandler<?> handler = msgHandlers.get(method);
             if (handler == null) {
